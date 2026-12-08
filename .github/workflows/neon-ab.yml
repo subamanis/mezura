@@ -3,16 +3,21 @@ name: NEON A/B
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   measure:
     name: NEON against the scalar block scan on arm64
     runs-on: macos-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Install the Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: stable
 
       - name: Fetch a corpus
         run: git clone --depth 1 https://github.com/python/cpython.git ../cpython

@@ -1,11 +1,14 @@
 name: Release
 
-# Triggered by a version tag, whether it is pushed from the command line with
+# Triggered by a version tag pushed from the command line with
 #   git tag v2.0.1 && git push origin v2.0.1
-# or created by publishing a release from the github UI.
+# A release published from the github UI is immutable at once, so the archives cannot be attached to it.
 on:
   push:
     tags: [ 'v*' ]
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -26,15 +29,13 @@ jobs:
             platform: macos-arm64
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Install the Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
+          toolchain: stable
           components: llvm-tools
-
-      - name: Cache the cargo registry and the build dir
-        uses: Swatinem/rust-cache@v2
 
       # A tag must never produce a release that does not pass its own gates, and a tag can be
       # pushed from a branch that never went through a pull request
@@ -87,7 +88,7 @@ jobs:
           tar czf "$name.tar.gz" "$name"
 
       - name: Upload the archive
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: mezura-${{ matrix.platform }}
           path: mezura-${{ github.ref_name }}-${{ matrix.platform }}.*
@@ -101,10 +102,10 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Download every archive
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           path: artifacts
           merge-multiple: true
@@ -119,11 +120,10 @@ jobs:
             echo '```'
           } > notes.md
 
-      # Attaches the archives to the release of this tag, creating it if it does not exist yet.
-      # The notes come from the Changelog on every run, so anything written into the github UI
-      # before the tag was pushed is replaced.
+      # Creates the release of this tag as a draft, attaches the archives and publishes it after
+      # them, the one order an immutable release allows. The notes come from the Changelog.
       - name: Attach the archives to the release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
         with:
           files: artifacts/*
           fail_on_unmatched_files: true
@@ -140,20 +140,22 @@ jobs:
       id-token: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Install the Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: stable
 
       # Each of the three crates names this workflow of this repository in its own crates.io
       # settings, and this run is handed a token that dies with it. Nothing long lived is kept.
       - name: Ask crates.io for a token
         id: auth
-        uses: rust-lang/crates-io-auth-action@v1
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
 
       # The three versions move on their own, so the tag names one of them and says nothing about
       # the other two. Each is asked for under its own version and one already up is passed over,
-      # which is what lets a re-pushed tag carry on from wherever a failed run stopped.
+      # which is what lets a re-run carry on from wherever a failed run stopped.
       - name: Publish whichever of the three is not up yet
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

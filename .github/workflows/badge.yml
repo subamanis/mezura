@@ -5,17 +5,59 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  badge:
+  draw:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: subamanis/mezura-badge@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: subamanis/mezura-badge@d9b4be9ad35bc2bd13c9e2c7f79923860c1102ff
+        id: badge
         with:
           args: --badge code comments tests
-      - uses: subamanis/mezura-badge@v3
+          push: false
+      - uses: subamanis/mezura-badge@d9b4be9ad35bc2bd13c9e2c7f79923860c1102ff
+        id: card
         with:
           args: --badge card
           file: card.svg
+          push: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: badges
+          path: |
+            ${{ steps.badge.outputs.path }}
+            ${{ steps.card.outputs.path }}
+          if-no-files-found: error
+
+  push:
+    needs: draw
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: badges
+          path: ${{ runner.temp }}/badges
+      - name: Push the badges to the mezura-badge branch
+        env:
+          DIR: ${{ runner.temp }}/badges
+          TOKEN: ${{ github.token }}
+        run: |
+          branch="$RUNNER_TEMP/branch"
+          git init -q -b mezura-badge "$branch"
+          for name in badge.svg card.svg; do
+            svg="$DIR/$name"
+            if [ -L "$svg" ] || [ ! -f "$svg" ] || [ "$(stat -c %s "$svg")" -gt 65536 ]; then
+              echo "::error::the artifact holds no regular $name of 64 KiB at most"
+              exit 1
+            fi
+            cp "$svg" "$branch/$name"
+          done
+          cd "$branch"
+          git add badge.svg card.svg
+          git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "mezura badge"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" mezura-badge
